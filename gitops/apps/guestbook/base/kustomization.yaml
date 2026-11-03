@@ -1,0 +1,25 @@
+# The environment-neutral guestbook. Overlays set the namespace, replica count
+# and page content; Argo CD renders an overlay, never this directory directly.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: guestbook
+      app.kubernetes.io/part-of: learn-argocd
+    includeSelectors: true
+
+resources:
+  - serviceaccount.yaml
+  - service.yaml
+  - deployment.yaml
+  - presync-migrate.yaml
+  - postsync-smoke-test.yaml
+
+# The generator appends a content hash to the name (guestbook-site-<hash>) and
+# rewrites every reference to it, so a page change rolls the Deployment.
+configMapGenerator:
+  - name: guestbook-site
+    files:
+      - site/index.html
+      - site/default.conf

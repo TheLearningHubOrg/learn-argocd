@@ -1,0 +1,37 @@
+# Stage 4 alternative to the two hand-written Applications in argocd/apps/:
+# one Application per overlay directory. Not applied by the root app; apply it
+# instead of guestbook-dev.yaml and guestbook-prod.yaml, never alongside them.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: guestbook-envs
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/TheLearningHubOrg/learn-argocd.git
+        revision: main
+        directories:
+          - path: gitops/apps/guestbook/overlays/*
+  template:
+    metadata:
+      name: "guestbook-{{.path.basename}}"
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: guestbook
+      source:
+        repoURL: https://github.com/TheLearningHubOrg/learn-argocd.git
+        targetRevision: main
+        path: "{{.path.path}}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "guestbook-{{.path.basename}}"
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true
+  syncPolicy:
+    # Deleting the ApplicationSet must not cascade into running workloads.
+    preserveResourcesOnDeletion: true

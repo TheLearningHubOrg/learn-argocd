@@ -1,0 +1,43 @@
+# Guardrails for every guestbook Application: one repo, two namespaces on the
+# local cluster, and no quota or limit objects (the platform team owns those).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: guestbook
+  namespace: argocd
+  annotations:
+    # Wave -1: the project must exist before the Applications that use it.
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: Guestbook web app, dev and prod
+  sourceRepos:
+    - https://github.com/TheLearningHubOrg/learn-argocd.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: guestbook-dev
+    - server: https://kubernetes.default.svc
+      namespace: guestbook-prod
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange
+  roles:
+    - name: ci-readonly
+      description: Lets a CI token read app status, nothing else
+      policies:
+        - p, proj:guestbook:ci-readonly, applications, get, guestbook/*, allow
+  syncWindows:
+    # Freeze guestbook-prod from Friday 16:00 UTC to Monday 08:00 UTC.
+    # manualSync: false blocks the Sync button too; for an emergency, run
+    # argocd proj windows enable-manual-sync guestbook <window-id>.
+    - kind: deny
+      schedule: "0 16 * * 5"
+      duration: 64h
+      timeZone: UTC
+      applications:
+        - guestbook-prod
+      manualSync: false

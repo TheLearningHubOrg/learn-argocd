@@ -1,0 +1,40 @@
+# PreSync hook: runs before any Sync-phase resource is applied. A failing hook
+# fails the whole sync, so a broken migration never reaches the Deployment.
+# Stands in for a real schema migration; it only prints and waits.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: guestbook-migrate
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    # Delete the previous run before creating the new one (Job specs are
+    # immutable), and clean up after success. Failed Jobs stay for debugging.
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 120
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: busybox:1.37
+          command: ["sh", "-c", "echo 'applying schema migration 0002_add_signatures'; sleep 2; echo done"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL

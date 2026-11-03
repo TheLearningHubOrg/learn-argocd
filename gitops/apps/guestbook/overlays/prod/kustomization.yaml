@@ -1,0 +1,30 @@
+# Prod: three replicas spread across nodes, a disruption budget, and an image
+# pinned by tag. guestbook-prod syncs it by hand from a release tag.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: guestbook-prod
+
+resources:
+  - ../../base
+  - pdb.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/environment: prod
+
+replicas:
+  - name: guestbook
+    count: 3
+
+images:
+  - name: nginxinc/nginx-unprivileged
+    newTag: 1.29-alpine
+
+patches:
+  - path: deployment-patch.yaml
+
+configMapGenerator:
+  - name: guestbook-site
+    behavior: merge
+    files:
+      - site/index.html

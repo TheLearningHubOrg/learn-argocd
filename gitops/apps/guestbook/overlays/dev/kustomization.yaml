@@ -1,0 +1,21 @@
+# Dev: one replica, synced automatically from main by guestbook-dev.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: guestbook-dev
+
+resources:
+  - ../../base
+
+labels:
+  - pairs:
+      app.kubernetes.io/environment: dev
+
+replicas:
+  - name: guestbook
+    count: 1
+
+configMapGenerator:
+  - name: guestbook-site
+    behavior: merge
+    files:
+      - site/index.html

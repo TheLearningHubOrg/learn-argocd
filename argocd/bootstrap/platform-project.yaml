@@ -1,0 +1,20 @@
+# The project the root Application lives in. It may only create Argo CD's own
+# objects (Applications and AppProjects) in the argocd namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  description: Argo CD configuration managed from Git (app of apps)
+  sourceRepos:
+    - https://github.com/TheLearningHubOrg/learn-argocd.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: Application
+    - group: argoproj.io
+      kind: AppProject

@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: guestbook-prod
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: guestbook
+  source:
+    repoURL: https://github.com/TheLearningHubOrg/learn-argocd.git
+    # Prod follows a release tag, not a branch: promoting means changing this
+    # line in a reviewed pull request.
+    targetRevision: v1.0.0
+    path: gitops/apps/guestbook/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: guestbook-prod
+  # No "automated" block: Argo CD reports drift but a human presses Sync.
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true
+      - ApplyOutOfSyncOnly=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+  revisionHistoryLimit: 20

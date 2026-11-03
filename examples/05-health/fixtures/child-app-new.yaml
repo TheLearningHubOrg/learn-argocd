@@ -1,0 +1,14 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: guestbook-dev
+  namespace: argocd
+spec:
+  project: guestbook
+  source:
+    repoURL: https://github.com/TheLearningHubOrg/learn-argocd.git
+    path: gitops/apps/guestbook/overlays/dev
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: guestbook-dev

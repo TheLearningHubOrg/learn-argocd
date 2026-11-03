@@ -1,0 +1,56 @@
+# Settings this repo adds to Argo CD's main ConfigMap. Merge it into the one
+# the install created (kubectl apply --server-side) rather than replacing it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: argocd-cm
+    app.kubernetes.io/part-of: argocd
+data:
+  # How often the controller re-checks Git when no webhook arrives.
+  timeout.reconciliation: 180s
+
+  # Argo CD has no built-in health check for Application objects, so in an app
+  # of apps the parent goes Healthy before its children do. This check makes
+  # the parent wait on each child's own health, which also makes sync waves
+  # between child Applications meaningful.
+  resource.customizations.health.argoproj.io_Application: |
+    local hs = { status = "Progressing", message = "" }
+    if obj.status ~= nil and obj.status.health ~= nil and obj.status.health.status ~= nil then
+      hs.status = obj.status.health.status
+      if obj.status.health.message ~= nil then
+        hs.message = obj.status.health.message
+      end
+    end
+    return hs
+
+  # Health for an in-house operator's Database CRD (example.com/v1). Without
+  # this, Argo CD reports any unknown CRD as Healthy the moment it exists.
+  resource.customizations.health.example.com_Database: |
+    local hs = { status = "Progressing", message = "Waiting for the operator to report status" }
+    if obj.status == nil or obj.status.conditions == nil then
+      return hs
+    end
+    local gen = obj.metadata.generation
+    local seen = obj.status.observedGeneration
+    if gen ~= nil and seen ~= nil and seen < gen then
+      hs.message = "Operator has not observed generation " .. gen .. " yet"
+      return hs
+    end
+    for _, c in ipairs(obj.status.conditions) do
+      if c.type == "Ready" then
+        if c.status == "True" then
+          hs.status = "Healthy"
+          hs.message = c.message or "Ready"
+        elseif c.reason == "ProvisioningFailed" then
+          hs.status = "Degraded"
+          hs.message = c.message or c.reason
+        else
+          hs.message = c.message or "Not ready yet"
+        end
+        return hs
+      end
+    end
+    return hs

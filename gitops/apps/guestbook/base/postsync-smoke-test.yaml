@@ -1,0 +1,37 @@
+# PostSync hook: runs only after every Sync-phase resource is Healthy. If the
+# new pods answer /healthz with anything but "ok", the sync is marked failed.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: guestbook-smoke-test
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 120
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: smoke
+          image: busybox:1.37
+          command: ["sh", "-c", "test \"$(wget -qO- http://guestbook/healthz)\" = ok"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL

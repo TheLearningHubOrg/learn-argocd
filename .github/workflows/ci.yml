@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Weekly run: catches upstream drift (schemas, links, Argo CD releases).
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ARGOCD_VERSION: v3.5.7
+
+jobs:
+  markdown:
+    name: Lint markdown
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: DavidAnson/markdownlint-cli2-action@v20
+        with:
+          globs: |
+            **/*.md
+            !node_modules
+
+  links:
+    name: Check links and anchors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore lychee cache
+        uses: actions/cache@v4
+        with:
+          path: .lycheecache
+          key: lychee-${{ github.sha }}
+          restore-keys: lychee-
+      - uses: lycheeverse/lychee-action@v2
+        with:
+          args: >-
+            --cache --max-cache-age 3d
+            --include-fragments
+            --accept 200,206,429
+            --exclude-path node_modules
+            './**/*.md'
+          fail: true
+
+  test:
+    name: Lint scripts, render, validate and policy-check the manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: ShellCheck every example script
+        run: |
+          shopt -s globstar nullglob
+          shellcheck -x --severity=warning examples/**/*.sh
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the toolbox image (kubectl, kubeconform, argocd, yq, jq)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: learn-argocd:ci
+          build-args: ARGOCD_VERSION=${{ env.ARGOCD_VERSION }}
+      - name: Run every example check
+        run: docker run --rm learn-argocd:ci
+
+  docker:
+    name: Install Argo CD on kind and sync the dev app
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Create a kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: learn-argocd
+      - name: Sync guestbook-dev from this commit and smoke-test it
+        env:
+          REPO_URL: https://github.com/${{ github.repository }}.git
+          # Pull requests test the head commit; pushes test the pushed commit.
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash examples/cluster/smoke.sh
+      - name: Show Argo CD and app state on failure
+        if: failure()
+        run: |
+          kubectl -n argocd get applications -o wide
+          kubectl -n argocd get application guestbook-dev -o yaml
+          kubectl -n argocd logs statefulset/argocd-application-controller --tail=100
+          kubectl -n guestbook-dev get all,events

@@ -1,0 +1,16 @@
+apiVersion: example.com/v1
+kind: Database
+metadata:
+  name: guestbook-db
+  namespace: guestbook-dev
+  generation: 3
+spec:
+  engine: postgres
+  storageGi: 10
+status:
+  observedGeneration: 2
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+      message: accepting connections
