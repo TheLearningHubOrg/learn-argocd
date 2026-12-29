@@ -38,9 +38,11 @@ app_state() {
 }
 
 state=""
+op_phase=""
 for _ in $(seq 1 60); do
   state="$(app_state)"
-  [[ "$state" == "Synced Healthy" ]] && break
+  op_phase="$(kubectl -n argocd get application guestbook-dev -o jsonpath='{.status.operationState.phase}')"
+  [[ "$state" == "Synced Healthy" && "$op_phase" == "Succeeded" ]] && break
   sleep 5
 done
 assert_eq "Synced Healthy" "$state" "guestbook-dev reaches Synced and Healthy"
@@ -48,7 +50,7 @@ assert_eq "restricted" \
   "$(kubectl get namespace "$ns" -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')" \
   "CreateNamespace applied the managedNamespaceMetadata label"
 assert_eq "Succeeded" \
-  "$(kubectl -n argocd get application guestbook-dev -o jsonpath='{.status.operationState.phase}')" \
+  "$op_phase" \
   "the sync operation, hooks included, succeeded"
 
 kubectl -n "$ns" port-forward service/guestbook "$local_port:80" >/dev/null 2>&1 &
